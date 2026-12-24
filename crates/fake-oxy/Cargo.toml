@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+
+[package]
+name = "fake-oxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Test double of the oxy command line: records its calls and answers JSON from a small state file"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+toml = "0.8"
+
+[dev-dependencies]
+tempfile = "3"

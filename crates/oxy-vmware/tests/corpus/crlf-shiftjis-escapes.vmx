@@ -1,0 +1,26 @@
+# Hand edited after a crash
+.encoding = "Shift_JIS"
+config.version = "8"
+virtualHW.version = "10"
+displayName = "äJî≠óp VM |22test|22"
+guestOS = "centos7-64"
+memsize = 1024
+numvcpus = "1"
+
+# disk
+scsi0.present = "TRUE"
+scsi0.virtualDev = "lsilogic"
+scsi0:0.present = "TRUE"
+scsi0:0.fileName = "disk|7Cpipe.vmdk"
+scsi0:0.mode = "independent-nonpersistent"
+memsize = "1536"
+this line is not a key value pair
+ethernet0.present = "TRUE"
+ethernet0.virtualDev = "vmxnet"
+ethernet0.connectionType = "pvn"
+ethernet0.pvnID = "52 9e 4b 1e 0a 7c 3d 2f-11 22 33 44 55 66 77 88"
+ethernet0.addressType = "generated"
+ethernet0.generatedAddress = "00:0c:29:aa:00:01"
+sound.present = "TRUE"
+annotation = "ÉÅÉÇ: ï€ë∂|0D|0Atab|09end"
+custom.unknownKey = "kept"

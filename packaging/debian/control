@@ -1,0 +1,27 @@
+Source: oxy-compat
+Section: admin
+Priority: optional
+Maintainer: Alexis Paques <AlexisTM@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               cargo (>= 1.88),
+               rustc (>= 1.88),
+               libssl-dev,
+               pkgconf
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: oxy-compat
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: oxy
+Conflicts: virtualbox
+Description: VirtualBox and VMware command line compatibility for the oxy engine
+ Programs that stand in for VirtualBox's VBoxManage and vboxwebsrv and for
+ VMware's vmrun, ovftool and vmware-vdiskmanager, and oxyc, which runs them,
+ Vagrant or Packer behind one command. Each call becomes calls of oxy, a
+ separate program that runs the virtual machines and is needed at run time.
+ They read and write the other products' machine files (.vbox,
+ VirtualBox.xml, .vmx), appliance packages (OVF, OVA) and disk formats.
+ .
+ Parts derive from the GPL sources of VirtualBox. Not affiliated with Oracle,
+ VirtualBox, VMware or Broadcom.

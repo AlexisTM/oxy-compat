@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     SPDX-FileCopyrightText: 2026 Alexis Paques
+     Written for these tests. -->
+<Envelope ovf:version="1.0" xmlns="http://schemas.dmtf.org/ovf/envelope/1" xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1" xmlns:rasd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData" xmlns:vssd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_VirtualSystemSettingData" xmlns:vbox="http://www.virtualbox.org/ovf/machine">
+  <References></References>
+  <DiskSection><Info>Disks</Info></DiskSection>
+  <NetworkSection><Info>Networks</Info><Network ovf:name="NAT"><Description>Out</Description></Network></NetworkSection>
+  <VirtualSystem ovf:id="Kiosk"><Info>A machine</Info>
+    <OperatingSystemSection ovf:id="67"><Info>System</Info><Description>WindowsXP</Description></OperatingSystemSection>
+    <VirtualHardwareSection><Info>Hardware</Info>
+      <System><vssd:ElementName>Family</vssd:ElementName><vssd:InstanceID>0</vssd:InstanceID><vssd:VirtualSystemIdentifier>Kiosk</vssd:VirtualSystemIdentifier><vssd:VirtualSystemType>virtualbox-2.2</vssd:VirtualSystemType></System>
+      <Item><rasd:ElementName>1 CPU</rasd:ElementName><rasd:InstanceID>1</rasd:InstanceID><rasd:ResourceType>3</rasd:ResourceType><rasd:VirtualQuantity>1</rasd:VirtualQuantity></Item>
+      <Item><rasd:AllocationUnits>MegaBytes</rasd:AllocationUnits><rasd:InstanceID>2</rasd:InstanceID><rasd:ResourceType>4</rasd:ResourceType><rasd:VirtualQuantity>300</rasd:VirtualQuantity></Item>
+    </VirtualHardwareSection>
+    <vbox:Machine ovf:required="false" version="1.10-linux" uuid="{0b000000-0000-4000-8000-000000000004}" name="Kiosk" OSType="WindowsXP" snapshotFolder="Snapshots" lastStateChange="2011-02-03T04:05:06Z">
+      <ovf:Info>The machine as VirtualBox writes it</ovf:Info>
+      <Hardware version="2">
+        <CPU count="1"/>
+        <Memory RAMSize="300"/>
+        <Display VRAMSize="20"/>
+        <BIOS><ACPI enabled="true"/><IOAPIC enabled="false"/></BIOS>
+        <Network><Adapter slot="0" enabled="true" MACAddress="0800270A0B0C" cable="true" type="Am79C973"><NAT/></Adapter></Network>
+        <AudioAdapter controller="AC97" driver="ALSA" enabled="true"/>
+        
+      </Hardware>
+      <StorageControllers></StorageControllers>
+    </vbox:Machine>
+  </VirtualSystem>
+</Envelope>

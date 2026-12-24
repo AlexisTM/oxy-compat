@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+
+[package]
+name = "oxy-idl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "VirtualBox.xidl parser and generator for the SOAP web service: WSDL, Rust API traits, (de)serializers, dispatch table"
+
+[dependencies]
+roxmltree = "0.20"
+thiserror = "2"

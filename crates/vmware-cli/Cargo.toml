@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+
+[package]
+name = "vmware-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+oxy-client = { path = "../oxy-client" }
+oxy-vmware = { path = "../oxy-vmware" }
+flate2 = "1"
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+tar = "0.4"
+toml = "0.8"
+
+[dev-dependencies]
+fake-oxy = { path = "../fake-oxy" }
+tempfile = "3"

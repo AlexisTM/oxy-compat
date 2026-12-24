@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/fake-oxy",
+    "crates/oxy-client",
+    "crates/oxy-idl",
+    "crates/oxyc",
+    "crates/oxy-svc",
+    "crates/oxy-vmware",
+    "crates/vmware-cli",
+    "crates/vbox-cli",
+    "crates/vbox-manage",
+    "crates/vbox-model",
+    "crates/vbox-settings",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = 1

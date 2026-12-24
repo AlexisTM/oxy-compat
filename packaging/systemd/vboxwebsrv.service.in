@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+[Unit]
+Description=VirtualBox SOAP web service on the oxy engine
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/vboxwebsrv --host localhost
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+
+[package]
+name = "oxy-svc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "vboxwebsrv: the VirtualBox SOAP web service on the oxy engine"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "vboxwebsrv"
+path = "src/bin/vboxwebsrv.rs"
+
+[dependencies]
+anyhow = "1"
+libc = "0.2"
+openssl = "0.10"
+openssl-sys = "0.9"
+oxy-client = { path = "../oxy-client" }
+oxy-idl = { path = "../oxy-idl" }
+roxmltree = "0.20"
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+toml = "0.8"
+vbox-cli = { path = "../vbox-cli" }
+vbox-manage = { path = "../vbox-manage" }
+vbox-model = { path = "../vbox-model" }
+vbox-settings = { path = "../vbox-settings" }
+
+[build-dependencies]
+oxy-idl = { path = "../oxy-idl" }
+
+[dev-dependencies]
+fake-oxy = { path = "../fake-oxy" }
+tempfile = "3"
+ureq = { version = "2", default-features = false }

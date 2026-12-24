@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+
+[package]
+name = "vbox-manage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "VBoxManage-compatible argv parser, help text and output formatting"
+
+[dependencies]
+thiserror = "2"

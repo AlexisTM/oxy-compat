@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     SPDX-FileCopyrightText: 2026 Alexis Paques
+     Written for these tests. -->
+<VirtualBox xmlns="http://www.innotek.de/VirtualBox-settings" version="1.2-linux">
+  <Machine name="router" OSType="dos" uuid="{0b000000-0000-4000-8000-000000000002}" stateFile="router.sav">
+    <HardDiskAttachments>
+      <HardDiskAttachment hardDisk="{0b000000-0000-4000-8000-0000000000a2}" bus="ide0" device="master"/>
+    </HardDiskAttachments>
+    <Hardware>
+      <Memory RAMSize="64"/>
+      <Boot>
+        <Order device="None" position="4"/><Order device="None" position="2"/>
+        <Order device="HardDisk" position="1"/><Order device="Floppy" position="3"/>
+      </Boot>
+      <Display VRAMSize="4"/>
+      <RemoteDisplay enabled="false"/>
+      <BIOS><ACPI enabled="false"/></BIOS>
+      <DVDDrive/>
+      <FloppyDrive><HostDrive src="/dev/fd0"/></FloppyDrive>
+      <USBController enabled="false"/>
+      <Network>
+        <Adapter slot="0" enabled="true" cable="true" MACAddress="080027000011"><NAT/></Adapter>
+        <Adapter slot="1" enabled="true" cable="false" MACAddress="080027000012"><HostInterface/></Adapter>
+      </Network>
+      <AudioAdapter driver="alsa" enabled="true"/>
+      <SharedFolders>
+        <SharedFolder name="configs" hostPath="/srv/configs"/>
+        <SharedFolder name="logs" hostPath="/srv/logs"/>
+      </SharedFolders>
+    </Hardware>
+  </Machine>
+</VirtualBox>

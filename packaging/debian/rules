@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Alexis Paques
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	$(MAKE) build CARGO_TARGET_DIR=$(CURDIR)/target
+
+override_dh_auto_install:
+	$(MAKE) install PREFIX=/usr DESTDIR=$(CURDIR)/debian/oxy-compat CARGO_TARGET_DIR=$(CURDIR)/target
+
+override_dh_auto_test:
+	$(MAKE) test CARGO_TARGET_DIR=$(CURDIR)/target
+
+override_dh_auto_clean:
+	rm -rf debian/cargo-home

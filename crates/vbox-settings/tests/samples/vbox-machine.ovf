@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     SPDX-FileCopyrightText: 2026 Alexis Paques
+     Written for these tests. -->
+<Envelope ovf:version="1.0" xmlns="http://schemas.dmtf.org/ovf/envelope/1" xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1" xmlns:rasd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData" xmlns:vssd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_VirtualSystemSettingData" xmlns:vbox="http://www.virtualbox.org/ovf/machine">
+  <References><File ovf:href="Front desk system.vmdk" ovf:id="file1" ovf:size="5000000000"/><File ovf:href="data.vmdk" ovf:id="file2" ovf:size="70000"/></References>
+  <DiskSection><Info>Disks</Info><Disk ovf:capacity="10737418240" ovf:diskId="vmdisk1" ovf:fileRef="file1" ovf:format="http://www.vmware.com/interfaces/specifications/vmdk.html#streamOptimized" vbox:uuid="0b000000-0000-4000-8000-0000000000e1"/><Disk ovf:capacity="1073741824" ovf:diskId="vmdisk2" ovf:fileRef="file2" ovf:format="http://www.vmware.com/interfaces/specifications/vmdk.html#streamOptimized" vbox:uuid="0b000000-0000-4000-8000-0000000000e2"/></DiskSection>
+  <NetworkSection><Info>Networks</Info><Network ovf:name="NAT"><Description>Out</Description></Network></NetworkSection>
+  <VirtualSystem ovf:id="Front desk"><Info>A machine</Info>
+    <OperatingSystemSection ovf:id="67"><Info>System</Info><Description>WindowsXP</Description></OperatingSystemSection>
+    <VirtualHardwareSection><Info>Hardware</Info>
+      <System><vssd:ElementName>Family</vssd:ElementName><vssd:InstanceID>0</vssd:InstanceID><vssd:VirtualSystemIdentifier>Front desk</vssd:VirtualSystemIdentifier><vssd:VirtualSystemType>virtualbox-2.2</vssd:VirtualSystemType></System>
+      <Item><rasd:ElementName>1 CPU</rasd:ElementName><rasd:InstanceID>1</rasd:InstanceID><rasd:ResourceType>3</rasd:ResourceType><rasd:VirtualQuantity>1</rasd:VirtualQuantity></Item>
+      <Item><rasd:AllocationUnits>MegaBytes</rasd:AllocationUnits><rasd:ElementName>700 MB</rasd:ElementName><rasd:InstanceID>2</rasd:InstanceID><rasd:ResourceType>4</rasd:ResourceType><rasd:VirtualQuantity>700</rasd:VirtualQuantity></Item>
+      <Item><rasd:Address>0</rasd:Address><rasd:InstanceID>3</rasd:InstanceID><rasd:ResourceSubType>PIIX3</rasd:ResourceSubType><rasd:ResourceType>5</rasd:ResourceType></Item>
+      <Item><rasd:Address>1</rasd:Address><rasd:InstanceID>4</rasd:InstanceID><rasd:ResourceSubType>PIIX3</rasd:ResourceSubType><rasd:ResourceType>5</rasd:ResourceType></Item>
+      <Item><rasd:AddressOnParent>0</rasd:AddressOnParent><rasd:InstanceID>5</rasd:InstanceID><rasd:ResourceType>14</rasd:ResourceType></Item>
+      <Item><rasd:AutomaticAllocation>true</rasd:AutomaticAllocation><rasd:Connection>NAT</rasd:Connection><rasd:InstanceID>6</rasd:InstanceID><rasd:ResourceSubType>PCNet32</rasd:ResourceSubType><rasd:ResourceType>10</rasd:ResourceType></Item>
+      <Item><rasd:Address>0</rasd:Address><rasd:InstanceID>7</rasd:InstanceID><rasd:ResourceType>23</rasd:ResourceType></Item>
+      <Item><rasd:AddressOnParent>3</rasd:AddressOnParent><rasd:InstanceID>8</rasd:InstanceID><rasd:ResourceSubType>ensoniq1371</rasd:ResourceSubType><rasd:ResourceType>35</rasd:ResourceType></Item>
+      <Item><rasd:AddressOnParent>0</rasd:AddressOnParent><rasd:HostResource>/disk/vmdisk1</rasd:HostResource><rasd:InstanceID>9</rasd:InstanceID><rasd:Parent>3</rasd:Parent><rasd:ResourceType>17</rasd:ResourceType></Item>
+      <Item><rasd:AddressOnParent>1</rasd:AddressOnParent><rasd:HostResource>/disk/vmdisk2</rasd:HostResource><rasd:InstanceID>10</rasd:InstanceID><rasd:Parent>3</rasd:Parent><rasd:ResourceType>17</rasd:ResourceType></Item>
+      <Item><rasd:AddressOnParent>0</rasd:AddressOnParent><rasd:AutomaticAllocation>true</rasd:AutomaticAllocation><rasd:InstanceID>11</rasd:InstanceID><rasd:Parent>4</rasd:Parent><rasd:ResourceType>15</rasd:ResourceType></Item>
+    </VirtualHardwareSection>
+    <vbox:Machine ovf:required="false" version="1.10-linux" uuid="{0b000000-0000-4000-8000-000000000003}" name="Front desk" OSType="WindowsXP" snapshotFolder="Snapshots" lastStateChange="2011-02-03T04:05:06Z">
+      <ovf:Info>The machine as VirtualBox writes it</ovf:Info>
+      <Hardware version="2">
+        <CPU count="1"/>
+        <Memory RAMSize="700"/>
+        <Display VRAMSize="20"/>
+        <BIOS><ACPI enabled="true"/><IOAPIC enabled="false"/></BIOS>
+        <Network><Adapter slot="0" enabled="true" MACAddress="0800270A0B0C" cable="true" type="Am79C973"><NAT/></Adapter></Network>
+        <AudioAdapter controller="AC97" driver="ALSA" enabled="true"/>
+        <SharedFolders><SharedFolder name="scans" hostPath="/srv/scans" writable="true"/></SharedFolders>
+      </Hardware>
+      <StorageControllers><StorageController name="IDE Controller" type="PIIX3" PortCount="2"><AttachedDevice type="HardDisk" port="0" device="0"><Image uuid="{0b000000-0000-4000-8000-0000000000e1}"/></AttachedDevice><AttachedDevice type="HardDisk" port="0" device="1"><Image uuid="{0b000000-0000-4000-8000-0000000000e2}"/></AttachedDevice><AttachedDevice passthrough="false" type="DVD" port="1" device="0"/></StorageController><StorageController name="Floppy Controller" type="I82078" PortCount="1"><AttachedDevice type="Floppy" port="0" device="0"/></StorageController></StorageControllers>
+    </vbox:Machine>
+  </VirtualSystem>
+</Envelope>

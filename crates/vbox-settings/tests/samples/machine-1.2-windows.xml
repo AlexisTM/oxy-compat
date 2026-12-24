@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     SPDX-FileCopyrightText: 2026 Alexis Paques
+     Written for these tests. -->
+<VirtualBox xmlns="http://www.innotek.de/VirtualBox-settings" version="1.2-windows">
+  <Machine name="till" OSType="dos" uuid="{0b000000-0000-4000-8000-000000000001}" currentSnapshot="{0b000000-0000-4000-8000-0000000000b1}" snapshotFolder="." lastStateChange="2007-03-04T08:00:00Z" aborted="true">
+    <Description>Cash register of the shop.</Description>
+    <Hardware>
+      <Memory RAMSize="96"/>
+      <Boot><Order device="None" position="1"/><Order device="HardDisk" position="2"/></Boot>
+      <Display VRAMSize="6"/>
+      <RemoteDisplay enabled="false"/>
+      <BIOS><ACPI enabled="false"/><Logo displayTime="0" fadeIn="true" fadeOut="true"/></BIOS>
+      <DVDDrive><Image uuid="{0b000000-0000-4000-8000-0000000000d0}"/></DVDDrive>
+      <FloppyDrive><HostDrive src="A:"/></FloppyDrive>
+      <USBController enabled="false"><DeviceFilter name="reader" active="false"/></USBController>
+      <Network>
+        <Adapter slot="0" enabled="false" cable="false" MACAddress="080027000001"/>
+        <Adapter slot="2" enabled="false" cable="false" MACAddress="080027000002"><HostInterface name="Office"/></Adapter>
+        <Adapter slot="3" enabled="false" cable="false" MACAddress="080027000003"><NAT/></Adapter>
+      </Network>
+      <AudioAdapter driver="WAS" enabled="true"/>
+    </Hardware>
+    <HardDiskAttachments>
+      <HardDiskAttachment hardDisk="{0b000000-0000-4000-8000-0000000000a1}" bus="ide0" device="master"/>
+    </HardDiskAttachments>
+    <ExtraData><ExtraDataItem name="GUI/LastCloseAction" value="shutdown"/></ExtraData>
+    <Snapshot name="installed" uuid="{0b000000-0000-4000-8000-0000000000b1}" timeStamp="2007-03-04T05:06:07Z">
+    <Hardware>
+      <Memory RAMSize="96"/>
+      <Boot><Order device="None" position="1"/><Order device="HardDisk" position="2"/></Boot>
+      <Display VRAMSize="6"/>
+      <RemoteDisplay enabled="false"/>
+      <BIOS><ACPI enabled="false"/><Logo displayTime="0" fadeIn="true" fadeOut="true"/></BIOS>
+      <DVDDrive><Image uuid="{0b000000-0000-4000-8000-0000000000d0}"/></DVDDrive>
+      <FloppyDrive><HostDrive src="A:"/></FloppyDrive>
+      <USBController enabled="false"><DeviceFilter name="reader" active="false"/></USBController>
+      <Network>
+        <Adapter slot="0" enabled="false" cable="false" MACAddress="080027000001"/>
+        <Adapter slot="2" enabled="false" cable="false" MACAddress="080027000002"><HostInterface name="Office"/></Adapter>
+        <Adapter slot="3" enabled="false" cable="false" MACAddress="080027000003"><NAT/></Adapter>
+      </Network>
+      <AudioAdapter driver="WAS" enabled="true"/>
+    </Hardware>
+    <HardDiskAttachments>
+      <HardDiskAttachment hardDisk="{0b000000-0000-4000-8000-0000000000a1}" bus="ide0" device="master"/>
+    </HardDiskAttachments>
+    <Snapshots><Snapshot name="first day" uuid="{0b000000-0000-4000-8000-0000000000b2}" timeStamp="2007-03-04T05:06:07Z" stateFile="D:\\state\\b2.sav">
+    <Hardware>
+      <Memory RAMSize="96"/>
+      <Boot><Order device="None" position="1"/><Order device="HardDisk" position="2"/></Boot>
+      <Display VRAMSize="6"/>
+      <RemoteDisplay enabled="false"/>
+      <BIOS><ACPI enabled="false"/><Logo displayTime="0" fadeIn="true" fadeOut="true"/></BIOS>
+      <DVDDrive><Image uuid="{0b000000-0000-4000-8000-0000000000d0}"/></DVDDrive>
+      <FloppyDrive><HostDrive src="A:"/></FloppyDrive>
+      <USBController enabled="false"><DeviceFilter name="reader" active="false"/></USBController>
+      <Network>
+        <Adapter slot="0" enabled="false" cable="false" MACAddress="080027000001"/>
+        <Adapter slot="2" enabled="false" cable="false" MACAddress="080027000002"><HostInterface name="Office"/></Adapter>
+        <Adapter slot="3" enabled="false" cable="false" MACAddress="080027000003"><NAT/></Adapter>
+      </Network>
+      <AudioAdapter driver="WAS" enabled="true"/>
+    </Hardware>
+    <HardDiskAttachments>
+      <HardDiskAttachment hardDisk="{0b000000-0000-4000-8000-0000000000a1}" bus="ide0" device="master"/>
+    </HardDiskAttachments>
+    <Snapshots/>
+  </Snapshot><Snapshot name="new prices" uuid="{0b000000-0000-4000-8000-0000000000b3}" timeStamp="2007-03-04T05:06:07Z">
+    <Hardware>
+      <Memory RAMSize="96"/>
+      <Boot><Order device="None" position="1"/><Order device="HardDisk" position="2"/></Boot>
+      <Display VRAMSize="6"/>
+      <RemoteDisplay enabled="false"/>
+      <BIOS><ACPI enabled="false"/><Logo displayTime="0" fadeIn="true" fadeOut="true"/></BIOS>
+      <DVDDrive><Image uuid="{0b000000-0000-4000-8000-0000000000d0}"/></DVDDrive>
+      <FloppyDrive><HostDrive src="A:"/></FloppyDrive>
+      <USBController enabled="false"><DeviceFilter name="reader" active="false"/></USBController>
+      <Network>
+        <Adapter slot="0" enabled="false" cable="false" MACAddress="080027000001"/>
+        <Adapter slot="2" enabled="false" cable="false" MACAddress="080027000002"><HostInterface name="Office"/></Adapter>
+        <Adapter slot="3" enabled="false" cable="false" MACAddress="080027000003"><NAT/></Adapter>
+      </Network>
+      <AudioAdapter driver="WAS" enabled="true"/>
+    </Hardware>
+    <HardDiskAttachments>
+      <HardDiskAttachment hardDisk="{0b000000-0000-4000-8000-0000000000a1}" bus="ide0" device="master"/>
+    </HardDiskAttachments>
+    <Snapshots/>
+  </Snapshot></Snapshots>
+  </Snapshot>
+  </Machine>
+</VirtualBox>

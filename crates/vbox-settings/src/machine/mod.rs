@@ -1,0 +1,593 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Alexis Paques
+// SPDX-FileCopyrightText: 2006-2026 Oracle and/or its affiliates
+
+//! `.vbox` machine settings files.
+
+pub(crate) mod read;
+pub(crate) mod write;
+
+use std::path::{Path, PathBuf};
+
+use vbox_model::enums::*;
+use vbox_model::hardware::Hardware;
+use vbox_model::Machine;
+
+use crate::error::{invalid, io_err, Result};
+use crate::preserve;
+use crate::version::SettingsVersion as V;
+use crate::xml::{self, Document, Element, Node};
+use crate::Password;
+
+/// Extra data key holding the oxybox hardware profile.
+pub const PROFILE_KEY: &str = "oxybox/HardwareProfile";
+/// Extra data prefix of `vmware_device` fields of the current hardware: `<prefix><device>`,
+/// where `<device>` is the storage or USB controller name, `ethernet<slot>` or `sound`.
+pub const VMWARE_DEVICE_PREFIX: &str = "oxybox/vmware/device/";
+/// The same for snapshot hardware: `<prefix><snapshot uuid>/<device>`.
+pub const VMWARE_SNAPSHOT_DEVICE_PREFIX: &str = "oxybox/vmware/snapdevice/";
+/// `Firmware::secure_boot` of the current hardware (`1`), and of snapshots as
+/// `oxybox/SecureBoot/<snapshot uuid>`.
+pub const SECURE_BOOT_KEY: &str = "oxybox/SecureBoot";
+
+/// Model fields a `.vbox` cannot hold, as extra data items (VirtualBox ignores them).
+pub(crate) fn hardware_extra(hw: &Hardware, snapshot: Option<&vbox_model::Uuid>, out: &mut std::collections::BTreeMap<String, String>) {
+    let dev = |name: &str| match snapshot {
+        None => format!("{VMWARE_DEVICE_PREFIX}{name}"),
+        Some(u) => format!("{VMWARE_SNAPSHOT_DEVICE_PREFIX}{u}/{name}"),
+    };
+    for c in &hw.storage_controllers {
+        if let Some(d) = c.vmware_device {
+            out.insert(dev(&c.name), d.as_str().into());
+        }
+    }
+    for a in &hw.network_adapters {
+        if let Some(d) = a.vmware_device {
+            out.insert(dev(&format!("ethernet{}", a.slot)), d.as_str().into());
+        }
+    }
+    for (name, d) in &hw.usb.vmware_devices {
+        if hw.usb.controllers.iter().any(|u| &u.name == name) {
+            out.insert(dev(name), d.as_str().into());
+        }
+    }
+    if let Some(d) = hw.audio.vmware_device {
+        out.insert(dev("sound"), d.as_str().into());
+    }
+    if hw.firmware.secure_boot {
+        let k = match snapshot {
+            None => SECURE_BOOT_KEY.to_string(),
+            Some(u) => format!("{SECURE_BOOT_KEY}/{u}"),
+        };
+        out.insert(k, "1".into());
+    }
+}
+
+/// Inverse of [`hardware_extra`]: consumes the items that name a device of `hw`.
+pub(crate) fn apply_hardware_extra(
+    hw: &mut Hardware,
+    snapshot: Option<&vbox_model::Uuid>,
+    extra: &mut std::collections::BTreeMap<String, String>,
+) {
+    let prefix = match snapshot {
+        None => VMWARE_DEVICE_PREFIX.to_string(),
+        Some(u) => format!("{VMWARE_SNAPSHOT_DEVICE_PREFIX}{u}/"),
+    };
+    let keys: Vec<String> = extra.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
+    for k in keys {
+        let name = &k[prefix.len()..];
+        let Ok(d) = extra[&k].parse::<VmwareDevice>() else { continue };
+        let slot = name.strip_prefix("ethernet").and_then(|n| n.parse::<u32>().ok());
+        if hw.usb.controllers.iter().any(|u| u.name == name) && !hw.storage_controllers.iter().any(|c| c.name == name) {
+            hw.usb.vmware_devices.insert(name.to_string(), d);
+            extra.remove(&k);
+            continue;
+        }
+        let target = if let Some(c) = hw.storage_controllers.iter_mut().find(|c| c.name == name) {
+            Some(&mut c.vmware_device)
+        } else if let Some(a) = slot.and_then(|s| hw.network_adapters.iter_mut().find(|a| a.slot == s)) {
+            Some(&mut a.vmware_device)
+        } else if name == "sound" {
+            Some(&mut hw.audio.vmware_device)
+        } else {
+            None
+        };
+        if let Some(t) = target {
+            *t = Some(d);
+            extra.remove(&k);
+        }
+    }
+    let k = match snapshot {
+        None => SECURE_BOOT_KEY.to_string(),
+        Some(u) => format!("{SECURE_BOOT_KEY}/{u}"),
+    };
+    if let Some(v) = extra.remove(&k) {
+        hw.firmware.secure_boot = matches!(v.trim(), "1" | "true" | "yes");
+    }
+}
+
+pub(crate) fn snapshot_hardware_extra(s: &vbox_model::Snapshot, out: &mut std::collections::BTreeMap<String, String>) {
+    hardware_extra(&s.hardware, Some(&s.uuid), out);
+    for c in &s.children {
+        snapshot_hardware_extra(c, out);
+    }
+}
+
+pub(crate) fn apply_snapshot_hardware_extra(s: &mut vbox_model::Snapshot, extra: &mut std::collections::BTreeMap<String, String>) {
+    let u = s.uuid;
+    apply_hardware_extra(&mut s.hardware, Some(&u), extra);
+    for c in &mut s.children {
+        apply_snapshot_hardware_extra(c, extra);
+    }
+}
+
+pub(crate) const VBOX_NAMESPACE: &str = "http://www.virtualbox.org/";
+
+pub(crate) fn header_comment() -> Node {
+    Node::Comment(
+        "\n** DO NOT EDIT THIS FILE.\n\
+         ** If you make changes to this file while any VirtualBox related application\n\
+         ** is running, your changes will be overwritten later, without taking effect.\n\
+         ** Use VBoxManage or the VirtualBox Manager GUI to make changes.\n\
+         **\n\
+         ** Written by oxybox\n"
+            .to_string(),
+    )
+}
+
+/// A machine settings file: the model plus what is needed to write it
+/// back losslessly (the version it was read at and the original tree).
+#[derive(Debug, Clone)]
+pub struct MachineFile {
+    pub machine: Machine,
+    /// Version of the file as read, or the version a new file starts at.
+    pub version: V,
+    original: Option<Element>,
+    password: Option<Password>,
+    sealed: Option<Sealed>,
+}
+
+/// The `<MachineEncrypted>` element as read or last written, reused while
+/// the machine document is unchanged so an untouched file stays byte stable.
+#[derive(Debug, Clone)]
+struct Sealed {
+    key_id: String,
+    key_store: String,
+    data: String,
+    plain: String,
+}
+
+/// Attributes of `<MachineEncrypted>`, readable without the password.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EncryptedMachine {
+    pub uuid: vbox_model::Uuid,
+    pub key_id: String,
+    pub key_store: String,
+}
+
+/// The encryption header of a settings file, `None` when it is not encrypted.
+pub fn encryption_header(text: &str) -> Result<Option<EncryptedMachine>> {
+    let doc = xml::parse(text)?;
+    match doc.root.child("MachineEncrypted") {
+        Some(e) => Ok(Some(read_header(e)?)),
+        None => Ok(None),
+    }
+}
+
+fn read_header(e: &Element) -> Result<EncryptedMachine> {
+    let uuid = e.attr("uuid").ok_or_else(|| invalid("MachineEncrypted", "Required MachineEncrypted/@uuid attribute is missing"))?;
+    let uuid = vbox_model::Uuid::parse_str(uuid.trim().trim_start_matches('{').trim_end_matches('}'))
+        .map_err(|_| invalid("MachineEncrypted", format!("invalid UUID '{uuid}'")))?;
+    let key_id = e.attr("keyId").ok_or_else(|| invalid("MachineEncrypted", "Required MachineEncrypted/@keyId attribute is missing"))?;
+    let key_store =
+        e.attr("keyStore").ok_or_else(|| invalid("MachineEncrypted", "Required MachineEncrypted/@keyStore attribute is missing"))?;
+    Ok(EncryptedMachine { uuid, key_id: key_id.to_string(), key_store: key_store.to_string() })
+}
+
+/// The inner document VirtualBox seals: `<Machine xmlns=..>` on its own.
+fn inner_document(machine: &Element) -> String {
+    let mut m = machine.clone();
+    m.remove_attr("xmlns");
+    m.attrs.insert(0, ("xmlns".to_string(), VBOX_NAMESPACE.to_string()));
+    xml::write_document(&Document { prolog: Vec::new(), root: m })
+}
+
+
+impl MachineFile {
+    /// A new settings file. Like VirtualBox, new files use the latest format.
+    pub fn new(machine: Machine) -> Self {
+        MachineFile { machine, version: V::LATEST, original: None, password: None, sealed: None }
+    }
+
+    pub fn with_version(machine: Machine, version: V) -> Self {
+        MachineFile { machine, version, original: None, password: None, sealed: None }
+    }
+
+    /// Fails with [`Error::PasswordRequired`](crate::Error::PasswordRequired) on an encrypted file.
+    pub fn parse(text: &str) -> Result<Self> {
+        Self::parse_inner(text, None)
+    }
+
+    /// Like [`parse`](Self::parse), decrypting `<MachineEncrypted>` with `password`.
+    pub fn parse_with_password(text: &str, password: &Password) -> Result<Self> {
+        Self::parse_inner(text, Some(password))
+    }
+
+    pub fn load_with_password(path: &Path, password: &Password) -> Result<Self> {
+        let text = std::fs::read_to_string(path).map_err(io_err(path))?;
+        Self::parse_with_password(&text, password)
+    }
+
+    /// The password the file is sealed with on save, when encrypted.
+    pub fn set_password(&mut self, password: Option<Password>) {
+        self.password = password;
+    }
+
+    pub fn has_password(&self) -> bool {
+        self.password.is_some()
+    }
+
+    /// The file is written as `<MachineEncrypted>`.
+    pub fn is_encrypted(&self) -> bool {
+        self.machine.encryption.is_encrypted()
+    }
+
+    fn parse_inner(text: &str, password: Option<&Password>) -> Result<Self> {
+        let doc = xml::parse(text)?;
+        let root = &doc.root;
+        if root.name != "VirtualBox" {
+            return Err(invalid(&root.name, "root element is not VirtualBox"));
+        }
+        let version = V::parse(root.attr("version").ok_or_else(|| invalid("VirtualBox", "missing version attribute"))?)?;
+        if let Some(m) = root.child("Machine") {
+            let machine = read::read_machine(m, version)?;
+            return Ok(MachineFile { machine, version, original: Some(doc.root), password: password.cloned(), sealed: None });
+        }
+        let Some(enc) = root.child("MachineEncrypted") else {
+            return Err(invalid("VirtualBox", "no Machine element"));
+        };
+        let h = read_header(enc)?;
+        let Some(pw) = password else {
+            return Err(crate::error::Error::PasswordRequired { uuid: format!("{{{}}}", h.uuid), key_id: h.key_id });
+        };
+        let data = enc.text();
+        let plain = decrypt_config(pw, &h.uuid, &h.key_store, &data)?;
+        let plain = String::from_utf8(plain).map_err(|_| invalid("MachineEncrypted", "decrypted settings are not UTF-8"))?;
+        let inner = xml::parse(&plain)?;
+        if inner.root.name != "Machine" {
+            return Err(invalid(&inner.root.name, "Root element in Machine settings encrypted block must be \"Machine\""));
+        }
+        let mut melt = inner.root;
+        melt.remove_attr("xmlns");
+        let mut machine = read::read_machine(&melt, version)?;
+        machine.encryption.key_id = h.key_id.clone();
+        machine.encryption.key_store = h.key_store.clone();
+        let sealed = Sealed { key_id: h.key_id, key_store: h.key_store, data, plain: inner_document(&melt) };
+        let mut orig = doc.root;
+        for n in orig.children.iter_mut() {
+            if let Node::Element(e) = n
+                && e.name == "MachineEncrypted"
+            {
+                *e = melt;
+                break;
+            }
+        }
+        Ok(MachineFile { machine, version, original: Some(orig), password: Some(pw.clone()), sealed: Some(sealed) })
+    }
+
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path).map_err(io_err(path))?;
+        Self::parse(&text)
+    }
+
+    /// Version the file will be written at: the read version, raised to
+    /// what the model's features need (never below 1.7).
+    pub fn write_version(&self) -> V {
+        required_version(&self.machine, self.version).writable()
+    }
+
+    /// The document as written. An encrypted machine is sealed when the
+    /// password is known; without it the plain `<Machine>` is returned, and
+    /// [`save`](Self::save) and [`try_to_xml`](Self::try_to_xml) refuse.
+    pub fn to_document(&self) -> Document {
+        let mut doc = self.to_plain_document();
+        if self.is_encrypted() && self.password.is_some() {
+            let _ = self.seal(&mut doc.root);
+        }
+        doc
+    }
+
+    /// Like [`to_xml`](Self::to_xml) but fails when an encrypted machine has no password.
+    pub fn try_to_xml(&self) -> Result<String> {
+        let mut doc = self.to_plain_document();
+        self.seal(&mut doc.root)?;
+        Ok(xml::write_document(&doc))
+    }
+
+    /// Replaces `<Machine>` by `<MachineEncrypted>` when the machine is encrypted.
+    fn seal(&self, root: &mut Element) -> Result<Option<Sealed>> {
+        if !self.is_encrypted() {
+            return Ok(None);
+        }
+        let enc = &self.machine.encryption;
+        let uuid = format!("{{{}}}", self.machine.uuid);
+        let Some(pw) = &self.password else {
+            return Err(crate::error::Error::PasswordRequired { uuid, key_id: enc.key_id.clone() });
+        };
+        let Some(idx) = root.children.iter().position(|n| matches!(n, Node::Element(e) if e.name == "Machine")) else {
+            return Err(invalid("VirtualBox", "no Machine element"));
+        };
+        let Node::Element(m) = &root.children[idx] else { unreachable!() };
+        let plain = inner_document(m);
+        let sealed = match &self.sealed {
+            Some(s) if s.plain == plain && s.key_store == enc.key_store && s.key_id == enc.key_id => s.clone(),
+            _ => {
+                let (dek, cipher) = crate::crypt::unlock_key_store(&enc.key_store, &pw.0).map_err(|e| match e {
+                    crate::error::Error::PasswordIncorrect { .. } => crate::error::Error::PasswordIncorrect { uuid: uuid.clone() },
+                    e => e,
+                })?;
+                let data = crate::crypt::seal(&dek, &cipher, &self.machine.uuid, plain.as_bytes())?;
+                Sealed { key_id: enc.key_id.clone(), key_store: enc.key_store.clone(), data, plain }
+            }
+        };
+        let mut el = Element::new("MachineEncrypted");
+        el.set_attr("uuid", uuid);
+        el.set_attr("keyId", sealed.key_id.clone());
+        el.set_attr("keyStore", sealed.key_store.clone());
+        el.push_text(sealed.data.clone());
+        root.children[idx] = Node::Element(el);
+        Ok(Some(sealed))
+    }
+
+    fn to_plain_document(&self) -> Document {
+        let sv = self.write_version();
+        let mut root = Element::new("VirtualBox");
+        root.set_attr("xmlns", VBOX_NAMESPACE);
+        root.set_attr("version", sv.full_string());
+        root.push(write::build_machine(&self.machine, sv, write::BuildOpts::FILE));
+        if let Some(orig) = &self.original {
+            let mut orig = orig.clone();
+            preserve::relocate_for_layout(&mut orig, &root);
+            preserve::merge_document(&mut root, &orig);
+        }
+        Document { prolog: vec![header_comment()], root }
+    }
+
+    pub fn to_xml(&self) -> String {
+        xml::write_document(&self.to_document())
+    }
+
+    /// Write atomically. On the first save that raises the version of an
+    /// existing file, a copy of the old file is kept as
+    /// `<name>-<old version>-<platform>.vbox`, as VirtualBox does.
+    pub fn save(&mut self, path: &Path) -> Result<()> {
+        let plain = self.to_plain_document();
+        let mut doc = plain.clone();
+        let sealed = self.seal(&mut doc.root)?;
+        let sv = self.write_version();
+        let was_sealed = self.sealed.is_some();
+        if sealed.is_none() && !was_sealed && self.original.is_some() && self.version < sv && path.exists() {
+            let backup = bump_backup_path(path, self.original.as_ref().and_then(|o| o.attr("version")).unwrap_or(""));
+            if !backup.exists() {
+                std::fs::copy(path, &backup).map_err(io_err(&backup))?;
+            }
+        }
+        let text = xml::write_document(&doc);
+        crate::fsutil::atomic_write(path, text.as_bytes()).map_err(io_err(path))?;
+        self.version = sv;
+        self.original = Some(plain.root);
+        self.sealed = sealed;
+        Ok(())
+    }
+
+    /// The original tree, if this file was parsed.
+    pub fn original(&self) -> Option<&Element> {
+        self.original.as_ref()
+    }
+}
+
+fn bump_backup_path(path: &Path, old_full: &str) -> PathBuf {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if e == "vbox" || e == "xml" => (s.to_string(), e.to_string()),
+        _ => (name.clone(), "vbox".to_string()),
+    };
+    path.with_file_name(format!("{stem}-{old_full}.{ext}"))
+}
+
+
+/// Lowest settings version that can represent `m`, starting from `sv`.
+/// Mirrors MachineConfigFile::bumpSettingsVersionIfNeeded for every
+/// modelled setting.
+pub fn required_version(m: &Machine, sv: V) -> V {
+    let mut need = sv;
+    let mut bump = |cond: bool, v: V| {
+        if cond && v > need {
+            need = v;
+        }
+    };
+    let mut hws: Vec<&Hardware> = vec![&m.hardware];
+    m.for_each_snapshot(&mut |s| hws.push(&s.hardware));
+
+    if m.groups.len() > 1 || m.groups.first().is_some_and(|g| g != "/") {
+        bump(true, V::V1_13);
+    }
+    bump(m.directory_includes_uuid, V::V1_13);
+    bump(!m.autostart.is_default(), V::V1_13);
+    m.for_each_snapshot(&mut |s| bump(!s.autostart.is_default(), V::V1_13));
+    bump(!m.media.is_empty(), V::V1_11);
+    bump(m.os_type == "JRockitVE", V::V1_11);
+    let k = &m.encryption;
+    bump(
+        !k.key_id.is_empty()
+            || !k.key_store.is_empty()
+            || !k.state_key_id.is_empty()
+            || !k.state_key_store.is_empty()
+            || !k.log_key_id.is_empty()
+            || !k.log_key_store.is_empty(),
+        V::V1_19,
+    );
+
+    for hw in hws {
+        hardware_requirements(hw, &mut bump);
+    }
+    need
+}
+
+fn hardware_requirements(hw: &Hardware, bump: &mut impl FnMut(bool, V)) {
+    let x = &hw.cpu.x86;
+    let plat = &hw.platform;
+
+    bump(hw.cpu.arm.gic_its, V::V1_21);
+    bump(plat.architecture != PlatformArchitecture::X86, V::V1_20);
+    bump(hw.display.controller == GraphicsControllerType::QemuRamFb, V::V1_20);
+    bump(hw.audio.controller == AudioControllerType::VirtioSound, V::V1_20);
+    bump(hw.shared_folders.iter().any(|f| f.symlink_policy.is_some()), V::V1_20);
+    bump(plat.iommu != IommuType::None, V::V1_19);
+    bump(hw.audio.driver == AudioDriverType::Default, V::V1_19);
+    bump(!hw.firmware.nvram_path.is_empty(), V::V1_18);
+    bump(!hw.firmware.nvram_key_id.is_empty() || !hw.firmware.nvram_key_store.is_empty(), V::V1_19);
+    bump(!x.virt_vmsave_vmload, V::V1_18);
+    bump(x.nested_hw_virt || x.use_native_api, V::V1_17);
+    bump(hw.shared_folders.iter().any(|f| !f.auto_mount_point.is_empty()), V::V1_17);
+    bump(hw.serial_ports.iter().any(|p| p.uart != UartType::U16550A), V::V1_17);
+    bump(
+        !hw.paravirt.debug.is_empty()
+            || (hw.cpu.profile != "host" && !hw.cpu.profile.is_empty())
+            || hw.firmware.apic_mode != ApicMode::Apic
+            || !x.apic
+            || x.x2apic
+            || x.ibpb_on_vm_exit
+            || x.ibpb_on_vm_entry
+            || x.spec_ctrl
+            || x.spec_ctrl_by_host
+            || !x.l1d_flush_on_sched
+            || x.l1d_flush_on_vm_entry
+            || !x.mds_clear_on_sched
+            || x.mds_clear_on_vm_entry
+            || x.cpuid_leaves.iter().any(|l| l.subleaf != 0),
+        V::V1_16,
+    );
+    bump(hw.paravirt.provider != ParavirtProvider::Legacy || hw.cpu.cpuid_portability_level != 0, V::V1_15);
+    bump(hw.serial_ports.iter().any(|p| p.mode == PortMode::Tcp), V::V1_15);
+    bump(hw.usb.controllers.iter().any(|c| c.kind == UsbControllerType::Xhci), V::V1_15);
+    bump(hw.display.controller != GraphicsControllerType::VBoxVga || x.long_mode.is_some(), V::V1_14);
+    let ohci = hw.usb.controllers.iter().filter(|c| c.kind == UsbControllerType::Ohci).count();
+    let ehci = hw.usb.controllers.iter().filter(|c| c.kind == UsbControllerType::Ehci).count();
+    let nonstd = hw.usb.controllers.iter().any(|c| match c.kind {
+        UsbControllerType::Ohci => c.name != "OHCI",
+        UsbControllerType::Ehci => c.name != "EHCI",
+        UsbControllerType::Xhci => true,
+    });
+    bump(ohci > 1 || ehci > 1 || nonstd, V::V1_14);
+    bump(hw.io.bandwidth_groups.iter().any(|g| g.max_bytes_per_sec % (1024 * 1024) != 0), V::V1_13);
+    bump(hw.audio.controller == AudioControllerType::Hda, V::V1_11);
+    bump(hw.cpu.execution_cap != 100, V::V1_11);
+    bump(!hw.vrde.ext_pack.is_empty() || !hw.vrde.auth_library.is_empty(), V::V1_11);
+    bump(!hw.io.bandwidth_groups.is_empty(), V::V1_11);
+    bump(plat.chipset == ChipsetType::Ich9, V::V1_11);
+    // Chipsets VirtualBox does not know only exist in the newest layout.
+
+    let props = &hw.vrde.properties;
+    let old2 = ["TCP/Ports", "TCP/Address"].iter().filter(|k| props.contains_key(**k)).count();
+    bump(props.len() != old2, V::V1_10);
+    let old4 = ["TCP/Ports", "TCP/Address", "VideoChannel/Enabled", "VideoChannel/Quality"]
+        .iter()
+        .filter(|k| props.contains_key(**k))
+        .count();
+    bump(props.len() != old4, V::V1_11);
+
+    for a in &hw.network_adapters {
+        bump(a.enabled && a.attachment == NetworkAttachmentType::Nat && a.nat.enable_tftp, V::V1_21);
+        bump(a.enabled && a.attachment == NetworkAttachmentType::Nat && a.nat.forward_broadcast, V::V1_20);
+        bump(a.enabled && a.attachment == NetworkAttachmentType::Nat && !a.nat.localhost_reachable, V::V1_19);
+        bump(a.attachment == NetworkAttachmentType::HostOnlyNetwork, V::V1_19);
+        bump(a.enabled && a.attachment == NetworkAttachmentType::Cloud, V::V1_18);
+        bump(a.attachment == NetworkAttachmentType::NatNetwork, V::V1_14);
+        bump(
+            a.promisc_policy != PromiscModePolicy::Deny
+                || a.attachment == NetworkAttachmentType::Generic
+                || !a.generic_driver.is_empty()
+                || !a.generic_properties.is_empty(),
+            V::V1_12,
+        );
+        bump(!a.bandwidth_group.is_empty(), V::V1_12);
+        let n = &a.nat;
+        let nat_tuned = n.mtu != 0
+            || n.sock_rcv != 0
+            || n.sock_snd != 0
+            || n.tcp_rcv != 0
+            || n.tcp_snd != 0
+            || !n.dns_pass_domain
+            || n.dns_proxy
+            || n.dns_use_host_resolver
+            || n.alias_log
+            || n.alias_proxy_only
+            || n.alias_use_same_ports
+            || !n.tftp_prefix.is_empty()
+            || !n.tftp_boot_file.is_empty()
+            || !n.tftp_next_server.is_empty()
+            || !n.port_forwards.is_empty();
+        bump(a.enabled && a.attachment == NetworkAttachmentType::Nat && nat_tuned, V::V1_10);
+        bump(a.enabled && a.boot_priority != 0, V::V1_10);
+    }
+
+    let (mut dvds, mut floppies) = (0usize, 0usize);
+    let mut per_kind: Vec<(&'static str, usize)> = Vec::new();
+    for sc in &hw.storage_controllers {
+        bump(sc.kind == StorageControllerType::VirtioScsi, V::V1_18);
+        bump(sc.kind == StorageControllerType::NVMe, V::V1_16);
+        bump(sc.kind == StorageControllerType::Usb, V::V1_15);
+        let group = match sc.kind {
+            StorageControllerType::LsiLogic => "lsilogic",
+            StorageControllerType::BusLogic => "buslogic",
+            k => k.bus().as_str(),
+        };
+        match per_kind.iter_mut().find(|(g, _)| *g == group) {
+            Some((_, n)) => *n += 1,
+            None => per_kind.push((group, 1)),
+        }
+        for att in &sc.attachments {
+            let ahci = sc.kind == StorageControllerType::IntelAhci;
+            bump(att.hot_pluggable != ahci, V::V1_15);
+            bump(!att.bandwidth_group.is_empty(), V::V1_11);
+            bump(!sc.use_host_io_cache, V::V1_10);
+            bump(sc.instance != 0, V::V1_9);
+            match att.kind {
+                DeviceType::Dvd => {
+                    bump(sc.bus() != StorageBus::Ide || att.port != 1 || att.device != 0, V::V1_9);
+                    dvds += 1;
+                }
+                DeviceType::Floppy => floppies += 1,
+                DeviceType::HardDisk => {}
+            }
+        }
+    }
+    bump(per_kind.iter().any(|(_, n)| *n > 1), V::V1_11);
+    bump(dvds != 1 || floppies > 1, V::V1_9);
+
+    bump(
+        !hw.io.cache_enabled
+            || hw.io.cache_size_mb != 5
+            || hw.memory.page_fusion
+            || plat.rtc_use_utc
+            || hw.cpu.hotplug
+            || hw.hid.pointing != PointingHidType::Ps2Mouse
+            || hw.hid.keyboard != KeyboardHidType::Ps2Keyboard
+            || plat.hpet,
+        V::V1_10,
+    );
+    bump(hw.firmware.kind != FirmwareType::Bios, V::V1_9);
+    bump(hw.hardware_uuid.is_some_and(|u| !u.is_nil()), V::V1_9);
+    bump(hw.display.accelerate_2d_video, V::V1_8);
+    bump(hw.version != "1", V::V1_4);
+}
+
+fn decrypt_config(pw: &Password, uuid: &vbox_model::Uuid, key_store: &str, data: &str) -> Result<Vec<u8>> {
+    let wrong = || crate::error::Error::PasswordIncorrect { uuid: format!("{{{uuid}}}") };
+    let (dek, cipher) = crate::crypt::unlock_key_store(key_store, &pw.0).map_err(|e| match e {
+        crate::error::Error::PasswordIncorrect { .. } => wrong(),
+        e => e,
+    })?;
+    crate::crypt::unseal(&dek, &cipher, uuid, data).map_err(|_| wrong())
+}

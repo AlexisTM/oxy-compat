@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     SPDX-FileCopyrightText: 2026 Alexis Paques
+     Written for these tests. -->
+<VirtualBox xmlns="http://www.innotek.de/VirtualBox-settings" version="1.2-windows">
+  <Global>
+    <ExtraData><ExtraDataItem name="GUI/Input/AutoCapture" value="false"/></ExtraData>
+    <MachineRegistry>
+      <MachineEntry src="Machines\till.xml" uuid="{0b000000-0000-4000-8000-000000000001}"/>
+      <MachineEntry src="Machines/a%20b.xml" uuid="{0b000000-0000-4000-8000-000000000002}"/>
+    </MachineRegistry>
+    <DiskRegistry>
+      <HardDisks>
+        <HardDisk uuid="{0b000000-0000-4000-8000-0000000000a1}" type="normal">
+          <VirtualDiskImage filePath="D:/disks/till.vdi"/>
+          <DiffHardDisk uuid="{0b000000-0000-4000-8000-0000000000a3}"><VirtualDiskImage filePath="D:/disks/one.vdi"/></DiffHardDisk>
+          <DiffHardDisk uuid="{0b000000-0000-4000-8000-0000000000a4}">
+            <VirtualDiskImage filePath="D:/disks/two.vdi"/>
+            <DiffHardDisk uuid="{0b000000-0000-4000-8000-0000000000a5}"><VirtualDiskImage filePath="D:/disks/three.vdi"/></DiffHardDisk>
+          </DiffHardDisk>
+        </HardDisk>
+        <HardDisk uuid="{0b000000-0000-4000-8000-0000000000a6}" type="immutable"><ISCSIHardDisk server="san.example" target="lun4"/></HardDisk>
+        <HardDisk uuid="{0b000000-0000-4000-8000-0000000000a7}" type="writethrough"><PhysicalVolume path="E:"/></HardDisk>
+      </HardDisks>
+      <DVDImages><Image src="d:/discs/setup.iso" uuid="{0b000000-0000-4000-8000-0000000000d0}"/></DVDImages>
+      <FloppyImages/>
+    </DiskRegistry>
+    <SystemProperties defaultVDIFolder="disks"/>
+    <USBDeviceFilters>
+      <DeviceFilter name="any" active="false" action="Ignore"/>
+      <DeviceFilter name="printer" active="false" vendorid="ExampleCorp" action="Ignore"/>
+    </USBDeviceFilters>
+  </Global>
+</VirtualBox>
